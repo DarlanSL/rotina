@@ -5,6 +5,7 @@ import { getDeadlineStatus } from "@/lib/deadlines";
 import { describeRecurrence, type RepeatKind } from "@/lib/recurrence";
 import type { CurrentUser } from "@/lib/session";
 import type { BillKind } from "@/generated/prisma/enums";
+import { billForecast } from "@/lib/bill-forecast";
 
 type BillRow = {
   id: string;
@@ -53,13 +54,19 @@ export type BillView = ReturnType<typeof toBillView>;
 
 export type BillPaymentView = { id: string; dueDate: string; paidAt: string; amountCents: number | null };
 
-const endOfMonthISO = (iso: string) => addDays(startOfMonthISO(addDays(startOfMonthISO(iso), 32)), -1);
+export const endOfMonthISO = (iso: string) => addDays(startOfMonthISO(addDays(startOfMonthISO(iso), 32)), -1);
 
-/** Contas de um tipo (a pagar ou a receber) com histórico e totais do mês; `who` filtra pela pessoa. */
-export async function listBills(user: CurrentUser, kind: BillKind, showClosed: boolean, who?: string) {
+/**
+ * Contas de um tipo (a pagar ou a receber) com histórico e totais do mês.
+ * `who` filtra pela pessoa; `until` é a data da previsão (padrão: fim do mês).
+ */
+export async function listBills(user: CurrentUser, kind: BillKind, showClosed: boolean, who?: string, until?: string) {
   const today = todayISO(user.timezone);
   const monthStart = startOfMonthISO(today);
   const monthEnd = endOfMonthISO(today);
+  // previsão: até 5 anos à frente, no máximo
+  const limit = addDays(today, 5 * 366);
+  const forecastUntil = until && until >= today ? (until > limit ? limit : until) : monthEnd;
 
   const party = who ? { counterparty: { equals: who, mode: "insensitive" as const } } : {};
   const [rows, paidThisMonth, partyRows] = await Promise.all([
@@ -112,8 +119,26 @@ export async function listBills(user: CurrentUser, kind: BillKind, showClosed: b
   const overdue = open.filter((b) => b.daysLeft < 0);
   const dueThisMonth = open.filter((b) => b.daysLeft >= 0 && b.nextDueAt <= monthEnd);
 
+  const forecast = billForecast(
+    open.map((b) => ({
+      id: b.id,
+      title: b.title,
+      counterparty: b.counterparty,
+      amountCents: b.amountCents,
+      nextDueAt: b.nextDueAt,
+      rule: b.repeatKind ? { kind: b.repeatKind, intervalDays: b.intervalDays, monthDay: b.monthDay, weekOrdinal: b.weekOrdinal, weekday: b.weekday } : null,
+      remaining: b.repeatTimes !== null ? Math.max(b.repeatTimes - b.paidCount, 0) : null,
+    })),
+    forecastUntil,
+    today,
+    addDays,
+  );
+
   return {
     today,
+    monthEnd,
+    forecastUntil,
+    forecast,
     bills,
     parties,
     totals: {

@@ -3,7 +3,9 @@ import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { BillCard } from "@/components/contas/bill-card";
 import { BillFormDialog } from "@/components/contas/bill-form";
-import { CalculatorDialog } from "@/components/contas/calculator";
+import { CalculatorPanel } from "@/components/contas/calculator";
+import { BillFilter } from "@/components/contas/bill-filter";
+import { ForecastCard } from "@/components/contas/forecast-card";
 import { requireUser } from "@/lib/session";
 import { listBills } from "@/lib/queries/bills";
 import { formatBRL } from "@/lib/money";
@@ -39,10 +41,11 @@ function Total({ label, count, cents, className }: { label: string; count: numbe
 }
 
 /** Monta o endereço mantendo os filtros (tipo, pessoa, quitadas). */
-function contasHref(p: { receber: boolean; quem?: string; encerradas?: boolean }) {
+function contasHref(p: { receber: boolean; quem?: string; ate?: string; encerradas?: boolean }) {
   const q = new URLSearchParams();
   if (p.receber) q.set("tipo", "receber");
   if (p.quem) q.set("quem", p.quem);
+  if (p.ate) q.set("ate", p.ate);
   if (p.encerradas) q.set("encerradas", "1");
   const qs = q.toString();
   return qs ? `/contas?${qs}` : "/contas";
@@ -50,14 +53,21 @@ function contasHref(p: { receber: boolean; quem?: string; encerradas?: boolean }
 
 export default async function ContasPage(props: PageProps<"/contas">) {
   const user = await requireUser();
-  const { tipo, encerradas, quem } = await props.searchParams;
+  const { tipo, encerradas, quem, ate } = await props.searchParams;
   const kind = tipo === "receber" ? "RECEIVABLE" : "PAYABLE";
   const payable = kind === "PAYABLE";
   const showClosed = encerradas === "1";
   const who = typeof quem === "string" && quem.trim() ? quem.trim() : undefined;
-  const { today, bills, totals, parties } = await listBills(user, kind, showClosed, who);
+  const until = typeof ate === "string" && /^d{4}-d{2}-d{2}$/.test(ate) ? ate : undefined;
+  const { today, monthEnd, forecastUntil, forecast, bills, totals, parties } = await listBills(
+    user,
+    kind,
+    showClosed,
+    who,
+    until,
+  );
   const names = parties.map((p) => p.name);
-  const here = { receber: !payable, quem: who, encerradas: showClosed };
+  const here = { receber: !payable, quem: who, ate: forecastUntil !== monthEnd ? forecastUntil : undefined, encerradas: showClosed };
 
   return (
     <>
@@ -66,7 +76,7 @@ export default async function ContasPage(props: PageProps<"/contas">) {
         title="Contas"
         description="Vencimentos a pagar e a receber, com repetição igual às rotinas."
       >
-        <CalculatorDialog />
+        <CalculatorPanel />
         <BillFormDialog key={`${kind}-${who ?? ""}`} kind={kind} today={today} parties={names} defaultParty={who} />
       </PageHeader>
 
@@ -79,45 +89,18 @@ export default async function ContasPage(props: PageProps<"/contas">) {
         </Tab>
       </nav>
 
-      {parties.length > 0 && (
-        <nav aria-label={payable ? "Filtrar por quem recebe" : "Filtrar por quem paga"} className="-mx-4 mb-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">{payable ? "Para quem" : "Quem deve"}</p>
-          <ul className="flex gap-2 pb-1 md:flex-wrap">
-            <li>
-              <Link
-                href={contasHref({ ...here, quem: undefined })}
-                aria-current={!who ? "true" : undefined}
-                className={cn(
-                  "inline-flex items-center rounded-full border px-3 py-1 text-sm whitespace-nowrap transition-colors",
-                  !who ? "border-orange-500 bg-orange-50 text-orange-900 dark:bg-orange-500/15 dark:text-orange-200" : "hover:bg-muted",
-                )}
-              >
-                Todos
-              </Link>
-            </li>
-            {parties.map((p) => {
-              const active = who?.toLocaleLowerCase("pt-BR") === p.name.toLocaleLowerCase("pt-BR");
-              return (
-                <li key={p.name}>
-                  <Link
-                    href={contasHref({ ...here, quem: active ? undefined : p.name })}
-                    aria-current={active ? "true" : undefined}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm whitespace-nowrap transition-colors",
-                      active ? "border-orange-500 bg-orange-50 text-orange-900 dark:bg-orange-500/15 dark:text-orange-200" : "hover:bg-muted",
-                      !p.open && !active && "text-muted-foreground",
-                    )}
-                  >
-                    {p.name}
-                    {p.cents > 0 && <span className="text-xs tabular-nums opacity-75">{formatBRL(p.cents)}</span>}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      )}
+      <BillFilter
+        payable={payable}
+        parties={names}
+        who={who}
+        until={forecastUntil}
+        today={today}
+        showClosed={showClosed}
+      />
 
+      <ForecastCard payable={payable} who={who} until={forecastUntil} forecast={forecast} />
+
+      <h2 className="mb-2 text-xs font-medium text-muted-foreground">Este mês{who ? ` · ${who}` : ""}</h2>
       <div className="mb-6 grid grid-cols-3 gap-3">
         <Total
           label="Atrasadas"
