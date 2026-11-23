@@ -58,7 +58,7 @@ export default async function ContasPage(props: PageProps<"/contas">) {
   const payable = kind === "PAYABLE";
   const showClosed = encerradas === "1";
   const who = typeof quem === "string" && quem.trim() ? quem.trim() : undefined;
-  const until = typeof ate === "string" && /^d{4}-d{2}-d{2}$/.test(ate) ? ate : undefined;
+  const until = typeof ate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(ate) ? ate : undefined;
   const { today, monthEnd, forecastUntil, forecast, bills, totals, parties } = await listBills(
     user,
     kind,

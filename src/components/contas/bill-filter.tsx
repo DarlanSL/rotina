@@ -1,12 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { FilterIcon, LoaderIcon } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/native-select";
 import { addDays, startOfMonthISO } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+
+/** Data completa, com ano de 4 dígitos (enquanto digita, o ano passa por "0002", "0020"…) */
+const FULL_DATE = /^(19|20)\d{2}-\d{2}-\d{2}$/;
 
 const endOfMonth = (iso: string) => addDays(startOfMonthISO(addDays(startOfMonthISO(iso), 32)), -1);
 
@@ -28,6 +31,24 @@ export function BillFilter({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  // o campo guarda o que está sendo digitado; o filtro só muda com a data completa
+  const [date, setDate] = useState(until);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // filtro mudou (atalho, outra pessoa): o campo acompanha
+  const [shownUntil, setShownUntil] = useState(until);
+  if (shownUntil !== until) {
+    setShownUntil(until);
+    setDate(until);
+  }
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  function onDateChange(value: string) {
+    setDate(value);
+    clearTimeout(timer.current);
+    // ano com 4 dígitos e a partir de hoje (datas passadas não têm o que prever)
+    if (!FULL_DATE.test(value) || value < today || value === until) return;
+    timer.current = setTimeout(() => go({ ate: value }), 700);
+  }
 
   function go(next: { quem?: string; ate?: string }) {
     const q = new URLSearchParams();
@@ -54,7 +75,7 @@ export function BillFilter({
         {pending && <LoaderIcon className="size-3.5 animate-spin" />}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <label htmlFor="filtro-quem" className="text-sm font-medium">
             {payable ? "Para quem" : "Quem me deve"}
           </label>
@@ -77,7 +98,7 @@ export function BillFilter({
             </p>
           )}
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid content-start gap-1.5">
           <label htmlFor="filtro-ate" className="text-sm font-medium">
             Até
           </label>
@@ -85,9 +106,11 @@ export function BillFilter({
             id="filtro-ate"
             type="date"
             min={today}
-            value={until}
-            onChange={(e) => e.target.value && go({ ate: e.target.value })}
+            value={date}
+            onChange={(e) => onDateChange(e.target.value)}
+            onBlur={() => date !== until && FULL_DATE.test(date) && date >= today && go({ ate: date })}
           />
+          {date && date < today && <p className="text-xs text-amber-700 dark:text-amber-400">Escolha hoje ou uma data futura.</p>}
           <div className="flex flex-wrap gap-1.5">
             {quick.map((q) => (
               <button
