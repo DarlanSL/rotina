@@ -68,7 +68,7 @@ function PaymentsDialog({ bill }: { bill: BillWithHistory }) {
   );
 }
 
-export function BillCard({ bill, today }: { bill: BillWithHistory; today: string }) {
+export function BillCard({ bill, today, parties }: { bill: BillWithHistory; today: string; parties: string[] }) {
   const payable = bill.kind === "PAYABLE";
   const last = bill.payments[0];
 
@@ -82,6 +82,11 @@ export function BillCard({ bill, today }: { bill: BillWithHistory; today: string
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-medium">{bill.title}</p>
+          {bill.counterparty && (
+            <p className="text-sm text-muted-foreground">
+              {payable ? "Para" : "De"} <span className="font-medium text-foreground/80">{bill.counterparty}</span>
+            </p>
+          )}
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             {bill.repeatLabel ? (
               <span className="inline-flex items-center gap-1">
@@ -144,6 +149,7 @@ export function BillCard({ bill, today }: { bill: BillWithHistory; today: string
             bill={bill}
             kind={bill.kind}
             today={today}
+            parties={parties}
             trigger={
               <Button variant="ghost" size="icon-sm" aria-label="Editar">
                 <PencilIcon />

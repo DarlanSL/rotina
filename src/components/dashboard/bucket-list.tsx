@@ -120,7 +120,7 @@ export function BillRow({ bill: b, today, showDue }: { bill: BillView } & Omit<R
       icon={WalletIcon}
       tone="orange"
       title={b.title}
-      subtitle={`${payable ? "A pagar" : "A receber"}${b.amountCents !== null ? ` · ${formatBRL(b.amountCents)}` : ""}${
+      subtitle={`${payable ? "A pagar" : "A receber"}${b.counterparty ? ` · ${payable ? "para" : "de"} ${b.counterparty}` : ""}${b.amountCents !== null ? ` · ${formatBRL(b.amountCents)}` : ""}${
         showDue ? ` · vence ${formatDateBR(b.nextDueAt)}` : ""
       }`}
       href={payable ? "/contas" : "/contas?tipo=receber"}

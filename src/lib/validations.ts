@@ -164,6 +164,8 @@ export const billSchema = z
     kind: z.enum(["PAYABLE", "RECEIVABLE"]),
     title: z.string().trim().min(1, "Informe a descrição").max(200),
     notes: optionalText(),
+    // quem paga (a receber) / para quem (a pagar)
+    counterparty: optionalText(80),
     amount: moneyField,
     dueDate: isoDate,
     // "" = não repete

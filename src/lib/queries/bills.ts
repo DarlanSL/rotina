@@ -11,6 +11,7 @@ type BillRow = {
   kind: BillKind;
   title: string;
   notes: string | null;
+  counterparty: string | null;
   amountCents: number | null;
   repeatKind: RepeatKind | null;
   intervalDays: number;
@@ -30,6 +31,7 @@ export function toBillView(b: BillRow, today: string) {
     kind: b.kind,
     title: b.title,
     notes: b.notes,
+    counterparty: b.counterparty,
     amountCents: b.amountCents,
     repeatKind: b.repeatKind,
     intervalDays: b.intervalDays,
@@ -53,15 +55,16 @@ export type BillPaymentView = { id: string; dueDate: string; paidAt: string; amo
 
 const endOfMonthISO = (iso: string) => addDays(startOfMonthISO(addDays(startOfMonthISO(iso), 32)), -1);
 
-/** Contas de um tipo (a pagar ou a receber) com histórico e totais do mês. */
-export async function listBills(user: CurrentUser, kind: BillKind, showClosed: boolean) {
+/** Contas de um tipo (a pagar ou a receber) com histórico e totais do mês; `who` filtra pela pessoa. */
+export async function listBills(user: CurrentUser, kind: BillKind, showClosed: boolean, who?: string) {
   const today = todayISO(user.timezone);
   const monthStart = startOfMonthISO(today);
   const monthEnd = endOfMonthISO(today);
 
-  const [rows, paidThisMonth] = await Promise.all([
+  const party = who ? { counterparty: { equals: who, mode: "insensitive" as const } } : {};
+  const [rows, paidThisMonth, partyRows] = await Promise.all([
     db.bill.findMany({
-      where: { userId: user.id, kind, active: showClosed ? undefined : true },
+      where: { userId: user.id, kind, active: showClosed ? undefined : true, ...party },
       orderBy: [{ active: "desc" }, { nextDueAt: "asc" }],
       include: {
         payments: { orderBy: { paidAt: "desc" }, take: 24 },
@@ -69,10 +72,27 @@ export async function listBills(user: CurrentUser, kind: BillKind, showClosed: b
       },
     }),
     db.billPayment.findMany({
-      where: { bill: { userId: user.id, kind }, paidAt: { gte: toDbDate(monthStart), lte: toDbDate(monthEnd) } },
+      where: { bill: { userId: user.id, kind, ...party }, paidAt: { gte: toDbDate(monthStart), lte: toDbDate(monthEnd) } },
       select: { amountCents: true },
     }),
+    // pessoas (para o filtro): total em aberto de cada uma
+    db.bill.findMany({
+      where: { userId: user.id, kind, counterparty: { not: null } },
+      select: { counterparty: true, amountCents: true, active: true },
+    }),
   ]);
+
+  const byName = new Map<string, { name: string; open: number; cents: number }>();
+  for (const r of partyRows) {
+    const key = r.counterparty!.toLocaleLowerCase("pt-BR");
+    const p = byName.get(key) ?? { name: r.counterparty!, open: 0, cents: 0 };
+    if (r.active) {
+      p.open += 1;
+      p.cents += r.amountCents ?? 0;
+    }
+    byName.set(key, p);
+  }
+  const parties = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
   const bills = rows.map((b) => ({
     ...toBillView(b, today),
@@ -95,6 +115,7 @@ export async function listBills(user: CurrentUser, kind: BillKind, showClosed: b
   return {
     today,
     bills,
+    parties,
     totals: {
       overdue: { count: overdue.length, cents: sum(overdue) },
       month: { count: dueThisMonth.length, cents: sum(dueThisMonth) },

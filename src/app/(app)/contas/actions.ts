@@ -29,6 +29,7 @@ function billData(data: BillInput) {
     kind: data.kind,
     title: data.title,
     notes: data.notes ?? null,
+    counterparty: data.counterparty?.replace(/\s+/g, " ") ?? null,
     amountCents: data.amount ?? null,
     repeatKind: k,
     ...fields,

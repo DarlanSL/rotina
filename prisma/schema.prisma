@@ -383,6 +383,7 @@ model Bill {
   title           String
   notes           String?
   amountCents     Int? // valor previsto, em centavos
+  counterparty    String? // quem paga (a receber) ou para quem (a pagar)
   repeatKind      RepeatKind?
   intervalDays    Int         @default(30)
   monthDay        Int?
@@ -399,6 +400,7 @@ model Bill {
   payments BillPayment[]
 
   @@index([userId, active, nextDueAt])
+  @@index([userId, kind, counterparty])
 }
 
 /// Pagamento (ou recebimento) de um vencimento.

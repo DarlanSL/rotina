@@ -20,11 +20,17 @@ export function BillFormDialog({
   bill,
   kind,
   today,
+  parties = [],
+  defaultParty,
   trigger,
 }: {
   bill?: BillView;
   kind: Kind;
   today: string;
+  /** Nomes já usados (sugestões ao digitar) */
+  parties?: string[];
+  /** Criando com o filtro de uma pessoa ativo: já vem preenchido */
+  defaultParty?: string;
   trigger?: React.ReactElement;
 }) {
   const [open, setOpen] = useState(false);
@@ -70,6 +76,27 @@ export function BillFormDialog({
               placeholder={payable ? "Ex: Aluguel, Luz, Cartão" : "Ex: Salário, Aluguel recebido"}
               defaultValue={bill?.title}
             />
+          </FormField>
+          <FormField
+            label={payable ? "Para quem (opcional)" : "Quem paga"}
+            htmlFor={`${p}-party`}
+            hint={payable ? undefined : "Use o mesmo nome para filtrar tudo o que essa pessoa deve."}
+          >
+            <Input
+              id={`${p}-party`}
+              name="counterparty"
+              maxLength={80}
+              list={`${p}-parties`}
+              autoComplete="off"
+              autoCapitalize="words"
+              placeholder={payable ? "Ex: Imobiliária, Enel" : "Ex: João, Empresa X"}
+              defaultValue={bill?.counterparty ?? defaultParty ?? ""}
+            />
+            <datalist id={`${p}-parties`}>
+              {parties.map((name) => (
+                <option key={name} value={name} />
+              ))}
+            </datalist>
           </FormField>
           <div className="grid grid-cols-2 gap-3">
             <FormField label="Valor (R$)" htmlFor={`${p}-amount`} hint="Pode deixar em branco.">
