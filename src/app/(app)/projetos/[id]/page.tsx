@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, UsersIcon } from "lucide-react";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { PageHeader } from "@/components/page-header";
 import { QuickCapture } from "@/components/ideias/quick-capture";
 import { ItemCard } from "@/components/ideias/item-card";
@@ -45,7 +46,8 @@ export default async function ProjetoPage(props: PageProps<"/projetos/[id]">) {
     listProjectOptions(user),
     listProjectGroups(user),
   ]);
-  const group = groups.find((g) => g.id === project.groupId);
+  const group = project.mine ? groups.find((g) => g.id === project.groupId) : undefined;
+  const shared = !project.mine || project.members.length > 0;
 
   const improvements = items.filter((i) => i.type === "IMPROVEMENT");
   const progress = improvementProgress(improvements.map((i) => i.status));
@@ -62,6 +64,7 @@ export default async function ProjetoPage(props: PageProps<"/projetos/[id]">) {
       projects={projects}
       timezone={user.timezone}
       showProject={false}
+      viewer={shared ? user.username : undefined}
     />
   );
 
@@ -84,8 +87,23 @@ export default async function ProjetoPage(props: PageProps<"/projetos/[id]">) {
             groupId: project.groupId,
           }}
           groups={groups}
+          mine={project.mine}
+          owner={project.owner}
+          members={project.members}
         />
       </PageHeader>
+
+      {shared && (
+        <>
+          <AutoRefresh />
+          <p className="-mt-3 mb-4 inline-flex items-center gap-1.5 rounded-full bg-pink-100 px-3 py-1 text-xs font-medium text-pink-800 dark:bg-pink-500/15 dark:text-pink-300">
+            <UsersIcon className="size-3.5" />
+            {project.mine
+              ? `Compartilhado com ${project.members.map((m) => `@${m.username}`).join(", ")}`
+              : `Compartilhado por @${project.owner}`}
+          </p>
+        </>
+      )}
 
       <div className="mb-6 rounded-xl border bg-card p-4">
         <ProgressBar {...progress} />

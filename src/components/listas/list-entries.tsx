@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { addListEntries, deleteListEntry, setListEntryDone } from "@/app/(app)/listas/actions";
 import { splitListEntries } from "@/lib/validations";
+import { matchListEntries } from "@/lib/list-entries";
 import { cn } from "@/lib/utils";
 import type { ActionResult } from "@/lib/action-result";
 import type { ListEntryView } from "@/lib/queries/lists";
@@ -20,9 +21,13 @@ type Change =
 function applyChange(entries: ListEntryView[], change: Change): ListEntryView[] {
   switch (change.type) {
     case "add": {
+      // igual ao servidor: o que já está em aberto não repete; o marcado volta para o fim da lista
+      const { create, reopen } = matchListEntries(entries, change.texts);
+      const back = new Set(reopen.map((r) => r.id));
       const pending = entries.filter((e) => !e.done);
-      const added = change.texts.map((text, i) => ({ id: `novo-${i}-${text}`, text, done: false }));
-      return [...pending, ...added, ...entries.filter((e) => e.done)];
+      const reopened = entries.filter((e) => back.has(e.id)).map((e) => ({ ...e, done: false }));
+      const added = create.map((text, i) => ({ id: `novo-${i}-${text}`, text, done: false }));
+      return [...pending, ...reopened, ...added, ...entries.filter((e) => e.done && !back.has(e.id))];
     }
     case "toggle": {
       const entry = entries.find((e) => e.id === change.id);
@@ -51,6 +56,7 @@ export function ListEntries({ listId, entries }: { listId: string; entries: List
       try {
         const result = await action();
         if (!result.ok) toast.error(result.error);
+        else if (result.message) toast(result.message, { duration: 2500 });
       } catch {
         toast.error("Sem conexão? Não foi possível salvar.");
       }

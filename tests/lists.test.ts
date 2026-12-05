@@ -22,3 +22,24 @@ describe("listNameSchema", () => {
     expect(listNameSchema.safeParse("x".repeat(61)).success).toBe(false);
   });
 });
+
+import { matchListEntries } from "@/lib/list-entries";
+
+describe("matchListEntries", () => {
+  const existing = [
+    { id: "1", text: "Arroz", done: true },
+    { id: "2", text: "Feijão", done: false },
+  ];
+
+  it("item marcado volta para a lista em vez de duplicar", () => {
+    expect(matchListEntries(existing, ["arroz"])).toEqual({ create: [], reopen: [{ id: "1", text: "Arroz" }], already: [] });
+  });
+
+  it("item que já está em aberto não duplica (sem acento e maiúsculas contam igual)", () => {
+    expect(matchListEntries(existing, ["FEIJAO", "café"])).toEqual({ create: ["café"], reopen: [], already: ["Feijão"] });
+  });
+
+  it("repetido no mesmo envio entra uma vez", () => {
+    expect(matchListEntries([], ["Pão", "pao"]).create).toEqual(["Pão"]);
+  });
+});

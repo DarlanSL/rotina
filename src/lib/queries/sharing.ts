@@ -10,6 +10,14 @@ export const visibleActivity = (userId: string) =>
 export const visibleList = (userId: string) =>
   ({ OR: [{ userId }, { shares: { some: { userId } } }] }) satisfies Prisma.ListWhereInput;
 
+/** Projetos do usuário ou compartilhados com ele. */
+export const visibleProject = (userId: string) =>
+  ({ OR: [{ userId }, { shares: { some: { userId } } }] }) satisfies Prisma.ProjectWhereInput;
+
+/** Itens que o usuário pode ver e editar: os dele e os de projetos compartilhados com ele. */
+export const editableItem = (userId: string) =>
+  ({ OR: [{ userId }, { project: visibleProject(userId) }] }) satisfies Prisma.ItemWhereInput;
+
 export const MAX_SHARES = 10;
 
 /** "ana, @bruno" → ["ana", "bruno"] (sem repetidos). */

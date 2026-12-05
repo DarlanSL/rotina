@@ -7,6 +7,7 @@ import { firstError, listNameSchema, splitListEntries } from "@/lib/validations"
 import { failure, success, type ActionResult } from "@/lib/action-result";
 import { MAX_SHARES, resolveUsers, visibleList } from "@/lib/queries/sharing";
 import { listMembers, notifyShare } from "@/lib/queries/share-notices";
+import { matchListEntries } from "@/lib/list-entries";
 import type { CurrentUser } from "@/lib/session";
 import { Prisma } from "@/generated/prisma/client";
 
@@ -95,10 +96,25 @@ export async function addListEntries(listId: string, text: string): Promise<Acti
   if (texts.length === 0) return failure("Escreva o item");
   if (!(await canEditList(user.id, listId))) return failure("Lista não encontrada");
 
-  await db.listEntry.createMany({ data: texts.map((t) => ({ listId, text: t })) });
+  // já na lista: não duplica; se estava marcado, desmarca e volta para o fim da lista
+  const existing = await db.listEntry.findMany({ where: { listId }, select: { id: true, text: true, done: true } });
+  const { create, reopen, already } = matchListEntries(existing, texts);
+  const now = new Date();
+  await db.$transaction([
+    db.listEntry.createMany({ data: create.map((t) => ({ listId, text: t })) }),
+    db.listEntry.updateMany({
+      where: { id: { in: reopen.map((r) => r.id) } },
+      data: { done: false, doneAt: null, createdAt: now },
+    }),
+  ]);
   await touch(listId);
-  await notifyList(user, listId, texts.map((t) => `Adicionou: ${t}`));
-  return done();
+  await notifyList(user, listId, [...create, ...reopen.map((r) => r.text)].map((t) => `Adicionou: ${t}`));
+
+  const notes = [
+    reopen.length && `Voltou para a lista: ${reopen.map((r) => r.text).join(", ")}`,
+    already.length && `Já estava na lista: ${already.join(", ")}`,
+  ].filter(Boolean);
+  return done(notes.length ? notes.join(" · ") : undefined);
 }
 
 export async function setListEntryDone(id: string, isDone: boolean): Promise<ActionResult> {

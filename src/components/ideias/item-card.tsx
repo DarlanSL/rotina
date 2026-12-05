@@ -72,12 +72,15 @@ export function ItemCard({
   timezone,
   showType,
   showProject = true,
+  viewer,
 }: {
   item: ItemView;
   projects: ProjectOption[];
   timezone: string;
   showType?: boolean;
   showProject?: boolean;
+  /** Em projeto compartilhado: meu usuário, para mostrar "por @fulano" nos itens dos outros */
+  viewer?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -138,6 +141,11 @@ export function ItemCard({
         <AttachmentGallery attachments={item.attachments} uploads={uploads} picker={picker} />
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+          {viewer && item.user.username !== viewer && (
+            <span className="rounded-full bg-pink-100 px-2 py-0.5 text-pink-800 dark:bg-pink-500/15 dark:text-pink-300">
+              por @{item.user.username}
+            </span>
+          )}
           {showType && (
             <span className="rounded-full bg-muted px-2 py-0.5">
               {ITEM_TYPE_LABEL[item.type].singular}

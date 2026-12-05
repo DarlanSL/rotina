@@ -50,6 +50,15 @@ export async function listMembers(listId: string) {
   return list ? { name: list.name, ids: [list.userId, ...list.shares.map((s) => s.userId)] } : null;
 }
 
+/** Dono + quem recebeu o projeto. */
+export async function projectMembers(projectId: string) {
+  const project = await db.project.findUnique({
+    where: { id: projectId },
+    select: { name: true, userId: true, shares: { select: { userId: true } } },
+  });
+  return project ? { name: project.name, ids: [project.userId, ...project.shares.map((s) => s.userId)] } : null;
+}
+
 export type DeliverableNotice = { id: string; title: string; body: string; url: string; at: string };
 
 /** Avisos prontos para entregar (já sem mudanças em andamento) e limpeza dos antigos. */

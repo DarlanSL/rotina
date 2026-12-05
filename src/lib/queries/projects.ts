@@ -1,6 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/session";
+import { visibleProject } from "@/lib/queries/sharing";
+
+const sharingInclude = {
+  user: { select: { username: true } },
+  shares: { select: { user: { select: { id: true, username: true } } }, orderBy: { createdAt: "asc" } },
+} as const;
 
 /** Progresso das melhorias: realizadas / (total - descartadas). */
 export function improvementProgress(statuses: string[]) {
@@ -11,9 +17,9 @@ export function improvementProgress(statuses: string[]) {
 
 export async function listProjects(user: CurrentUser, includeArchived = false) {
   const projects = await db.project.findMany({
-    where: { userId: user.id, archived: includeArchived ? undefined : false },
+    where: { ...visibleProject(user.id), archived: includeArchived ? undefined : false },
     orderBy: [{ archived: "asc" }, { createdAt: "desc" }],
-    include: { items: { select: { type: true, status: true } } },
+    include: { items: { select: { type: true, status: true } }, ...sharingInclude },
   });
   return projects.map((p) => ({
     id: p.id,
@@ -21,7 +27,11 @@ export async function listProjects(user: CurrentUser, includeArchived = false) {
     description: p.description,
     color: p.color,
     archived: p.archived,
-    groupId: p.groupId,
+    // o grupo é de quem criou: para quem recebeu, o projeto fica em "Compartilhados comigo"
+    groupId: p.userId === user.id ? p.groupId : null,
+    mine: p.userId === user.id,
+    owner: p.user.username,
+    sharedWith: p.shares.map((s) => s.user.username),
     progress: improvementProgress(p.items.filter((i) => i.type === "IMPROVEMENT").map((i) => i.status)),
     pendingItems: p.items.filter((i) => i.status === "OPEN" || i.status === "IN_PROGRESS").length,
   }));
@@ -42,12 +52,19 @@ export type ProjectGroupOption = Awaited<ReturnType<typeof listProjectGroups>>[n
 
 export async function listProjectOptions(user: CurrentUser) {
   return db.project.findMany({
-    where: { userId: user.id, archived: false },
+    where: { ...visibleProject(user.id), archived: false },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });
 }
 
 export async function getProject(user: CurrentUser, id: string) {
-  return db.project.findFirst({ where: { id, userId: user.id } });
+  const p = await db.project.findFirst({ where: { id, ...visibleProject(user.id) }, include: sharingInclude });
+  if (!p) return null;
+  return {
+    ...p,
+    mine: p.userId === user.id,
+    owner: p.user.username,
+    members: p.shares.map((s) => s.user),
+  };
 }

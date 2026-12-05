@@ -30,6 +30,11 @@ function ProjectGrid({ projects }: { projects: ProjectSummary[] }) {
               <span className="truncate font-medium">{p.name}</span>
               {p.archived && <span className="ml-auto text-xs text-muted-foreground">Arquivado</span>}
             </div>
+            {(!p.mine || p.sharedWith.length > 0) && (
+              <p className="-mt-1 text-xs text-pink-700 dark:text-pink-300">
+                {p.mine ? `com ${p.sharedWith.map((u) => `@${u}`).join(", ")}` : `de @${p.owner}`}
+              </p>
+            )}
             {p.description && <p className="line-clamp-2 text-sm text-muted-foreground">{p.description}</p>}
             <div className="mt-auto grid gap-2">
               <ProgressBar {...p.progress} />
@@ -48,11 +53,13 @@ export default async function ProjetosPage(props: PageProps<"/projetos">) {
   const showArchived = arquivados === "1";
   const [projects, groups] = await Promise.all([listProjects(user, showArchived), listProjectGroups(user)]);
 
+  const own = projects.filter((p) => p.mine);
+  const sharedWithMe = projects.filter((p) => !p.mine);
   const sections = [
-    ...groups.map((g) => ({ id: g.id, name: g.name, projects: projects.filter((p) => p.groupId === g.id) })),
-    { id: null, name: "Sem grupo", projects: projects.filter((p) => !p.groupId || !groups.some((g) => g.id === p.groupId)) },
+    ...groups.map((g) => ({ id: g.id, name: g.name, projects: own.filter((p) => p.groupId === g.id) })),
+    { id: null, name: "Sem grupo", projects: own.filter((p) => !p.groupId || !groups.some((g) => g.id === p.groupId)) },
   ];
-  const groupCounts = groups.map((g) => ({ ...g, count: projects.filter((p) => p.groupId === g.id).length }));
+  const groupCounts = groups.map((g) => ({ ...g, count: own.filter((p) => p.groupId === g.id).length }));
 
   return (
     <>
@@ -67,7 +74,7 @@ export default async function ProjetosPage(props: PageProps<"/projetos">) {
           Pessoais, Trabalho e Viagem.
         </EmptyState>
       ) : groups.length === 0 ? (
-        <ProjectGrid projects={projects} />
+        own.length > 0 && <ProjectGrid projects={own} />
       ) : (
         <div className="space-y-8">
           {sections.map((s) =>
@@ -101,6 +108,18 @@ export default async function ProjetosPage(props: PageProps<"/projetos">) {
             ),
           )}
         </div>
+      )}
+
+      {sharedWithMe.length > 0 && (
+        <section aria-labelledby="grupo-compartilhados" className="mt-8">
+          <div className="mb-3 flex items-center gap-2">
+            <h2 id="grupo-compartilhados" className="text-base font-semibold">
+              Compartilhados comigo
+            </h2>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{sharedWithMe.length}</span>
+          </div>
+          <ProjectGrid projects={sharedWithMe} />
+        </section>
       )}
 
       <p className="mt-6 text-center text-sm">
