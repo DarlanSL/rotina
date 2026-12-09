@@ -6,14 +6,16 @@ import { db } from "@/lib/db";
 import { addDays, formatDateBR, fromDbDate, toDbDate, todayISO } from "@/lib/dates";
 import { dueAfterCompletion, describeRecurrence, firstOccurrenceFrom, type Recurrence } from "@/lib/recurrence";
 import { formatBRL } from "@/lib/money";
+import { billRule } from "@/lib/bill-rule";
 import { requireUser } from "@/lib/session";
 import { billPaymentSchema, billSchema, firstError } from "@/lib/validations";
 import { failure, success, type ActionResult } from "@/lib/action-result";
 
 type BillInput = z.infer<typeof billSchema>;
 
+/** Regra só com os campos dela (nunca espalhar a conta inteira: o tipo da conta sobrescreveria o da regra). */
 function ruleOf(kind: Recurrence["kind"], b: { intervalDays: number; monthDay: number | null; weekOrdinal: number | null; weekday: number | null }): Recurrence {
-  return { kind, ...b };
+  return billRule({ repeatKind: kind, ...b })!;
 }
 
 /** Campos gravados: só os da regra escolhida; o 1º vencimento cai na regra (ex.: próximo dia 10). */
@@ -91,7 +93,7 @@ export async function payBill(id: string, formData: FormData): Promise<ActionRes
   const due = fromDbDate(bill.nextDueAt);
   const amount = parsed.data.amount === undefined ? bill.amountCents : parsed.data.amount;
   const count = bill._count.payments + 1;
-  const rule = bill.repeatKind ? ruleOf(bill.repeatKind, bill) : null;
+  const rule = billRule(bill);
   const finished = !rule || (bill.repeatTimes !== null && count >= bill.repeatTimes);
   const next = rule && !finished ? dueAfterCompletion(rule, due, paidAt, addDays) : due;
 
